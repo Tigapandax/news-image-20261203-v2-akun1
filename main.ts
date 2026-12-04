@@ -16,16 +16,25 @@
 // Local run outside the grader:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync, readFileSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const LIMITS = { bytes: 1_048_576, width: 1024, height: 1024 };
 
 const sourceUrl = new URL('./entry.png', import.meta.url);
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+// An empty MAKEFUN_OUTPUT_DIR counts as unset: some runners export the
+// variable blank, and joining '' would silently write into the cwd.
+const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 const destination = join(outDir, 'entry.png');
 
-copyFileSync(sourceUrl, destination);
+// Write atomically: copy to a temp file in the same directory, then
+// rename over the destination. A reader (or a second run) therefore
+// only ever sees either the old complete file or the new complete
+// file, never a half-copied PNG.
+mkdirSync(outDir, { recursive: true });
+const staging = join(outDir, `.entry.png.tmp-${process.pid}`);
+copyFileSync(sourceUrl, staging);
+renameSync(staging, destination);
 
 const facts = describePicture(sourceUrl);
 console.log(
